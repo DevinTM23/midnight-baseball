@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Cpath fill='%23f6f3e4' d='M2 0h4v1h1v1h1v4h-1v1h-1v1h-4v-1h-1v-1h-1v-4h1v-1h1z'/%3E%3Cpath fill='%23d2372f' d='M2 1h.6v2h.5v2h-.5v2h-.6v-2h.4v-2h-.4zM5.4 1h.6v2h-.4v2h.4v2h-.6v-2h-.5v-2h.5z'/%3E%3C/svg%3E">
+  <title>Midnight Baseball</title>
+</head>
+<body data-screen="menu">
+  <canvas id="field" aria-label="Baseball field"></canvas>
+  <header id="hud">
+    <div id="board">
+      <div class="teams"><span id="away-code"></span><b id="away-score"></b><span id="home-code"></span><b id="home-score"></b></div>
+      <span id="inning"></span>
+      <div id="bases" role="img"><i></i><i></i><i></i></div>
+      <div class="count"><b id="count" title="Balls and strikes"></b><div id="outs" role="img"><i></i><i></i></div></div>
+    </div>
+    <button id="open-settings" type="button">Settings</button>
+  </header>
+  <div id="hint" role="status"></div>
+  <div id="who" hidden></div>
+  <div id="runs" role="group" aria-label="Send a runner" hidden><button id="to-second" type="button">2nd</button><button id="to-third" type="button">3rd</button><button id="to-first" type="button">1st</button><button id="to-home" type="button">Home</button></div>
+  <section id="banner" hidden><h1 id="title"></h1><p id="detail"></p><div id="sheet"></div><dl id="controls" class="keys"></dl><div id="choices"><button id="next" type="button"></button><button id="quit" class="quiet" type="button">Main menu</button></div></section>
+  <main id="menu"><div id="menu-box"><h1>Midnight<br>Baseball</h1><nav><button id="play" type="button">Play a game</button><button id="how" class="quiet" type="button">How to play</button><button id="menu-settings" class="quiet" type="button">Settings</button></nav><p id="credit"></p></div></main>
+  <dialog id="settings" aria-labelledby="settings-title">
+    <h2 id="settings-title">Settings</h2>
+    <div class="row"><label for="set-sound">Sound</label><output id="out-sound" for="set-sound"></output><input id="set-sound" type="range"></div>
+    <div class="row"><label for="set-pace">Pitch speed</label><output id="out-pace" for="set-pace"></output><input id="set-pace" type="range" aria-describedby="help-pace"><p id="help-pace">Lower gives you more time to read each pitch.</p></div>
+    <div class="row"><label for="set-innings">Length of a game</label><output id="out-innings" for="set-innings"></output><input id="set-innings" type="range" aria-describedby="help-innings"><p id="help-innings">Starts with your next game.</p></div>
+    <div class="row check"><label for="set-ring">Show the timing ring</label><input id="set-ring" type="checkbox"></div>
+    <div class="actions"><button id="set-reset" class="quiet" type="button">Reset</button><button id="set-done" type="button">Done</button></div>
+  </dialog>
+  <dialog id="help" aria-labelledby="help-title"><h2 id="help-title">How to play</h2><dl class="keys" id="help-keys"></dl><div class="actions"><button id="help-done" type="button">Done</button></div></dialog>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

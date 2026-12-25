@@ -1,0 +1,24 @@
+# Midnight Baseball
+
+Browser baseball game in TypeScript with Vite. Sister to `~/games/midnight-hoops`, `midnight-hockey` and `midnight-fc`, which must not be changed from here.
+
+## Commands
+- `npm run dev`: the game at http://127.0.0.1:5202
+- `npm run typecheck`, `npm test`, `npm run e2e` (Playwright, uses installed Chrome). Run all three before a pull request.
+- `node tools/balance.mjs` plays computer games and prints averages; `node tools/timing.mjs` shows what early and late swings lead to. Run both after changing `tuning.ts`.
+
+## Layout
+- `packages/sim/src`: the rules, with no browser code. Everything random goes through `rng.ts`, so the same seed gives the same result. No built-in trig. Numbers that shape the feel are in `tuning.ts`.
+  - `play.ts` one pitch and whatever follows; `flight.ts` where a hit ball goes; `swing.ts` timing; `pitch.ts` pitches and the zone; `runners.ts`; `field.ts` distances; `bot.ts` the computer; `match.ts` count, innings and box score; `teams.ts` invented teams until the real ones are built.
+- `apps/client/src`: `main.ts` joins it together; `game.ts` runs a game; `render.ts` both views; `figure.ts` the big moving people; `sprites.ts` the small ones; `ground.ts` paints the field for both views.
+
+## Decisions
+- Batting is timing only, one button. Early pulls the ball, late pushes it.
+- Once the ball is hit, the arrows are bases, at the owner's request: right 1st, up 2nd, left 3rd, down home. Pressing one sends the nearest runner there, or stops one there. Throwing in the field must use the same layout.
+- The ring closes on the ball, not on where the pitch will end, so telling balls from strikes stays up to the player.
+- The player is at home and bats last. Three innings by default. Extra innings start with a runner on second.
+- Good timing must clearly beat bad timing, and swinging at everything must do badly.
+- Real MLB teams come next: names and colors as text only, no logos. Keep the repo private.
+
+## Next
+The plan, in order: pitching and fielding by the player; full game polish; real teams; then 3D, seasons, career, packs. For now the computer plays the visitors' half at once.
