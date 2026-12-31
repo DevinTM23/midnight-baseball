@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'vitest';
-import { bestSwing, botInputs, createBot, happened, isStrike, nextPlay, pitchTime, stepPlay, type PlayState } from '../src/index.ts';
+import { bell, bestSwing, botInputs, createBot, createRng, happened, isStrike, nextPlay, pitchTime, stepPlay, struckAs, type PlayState } from '../src/index.ts';
 import { finish, game, lands, live, struck } from './help.ts';
 
-const GROUNDER = { vx: -11, vy: 26, vz: -1 }, LINER = { vx: 0, vy: 36, vz: 7 }, DEEP = { vx: 0, vy: 27, vz: 22 }, POPUP = { vx: -4, vy: 9, vz: 21 }, HOMER = { vx: -14, vy: 36, vz: 25 };
+const GROUNDER = { vx: -11, vy: 26, vz: -1 }, SHARP = { vx: -12, vy: 32, vz: -1 }, LINER = { vx: 0, vy: 36, vz: 7 }, DEEP = { vx: 0, vy: 27, vz: 22 }, POPUP = { vx: -4, vy: 9, vz: 21 }, HOMER = { vx: -14, vy: 36, vz: 25 };
 
 describe('a pitch', () => {
   test('the same seed gives the same play', () => {
@@ -22,9 +22,24 @@ describe('a pitch', () => {
   test('early pulls the ball and late pushes it, the other way round for left-handers', () => { expect(swings(-0.05, 'R').side).toBeLessThan(-3); expect(swings(0.05, 'R').side).toBeGreaterThan(3); expect(swings(-0.05, 'L').side).toBeGreaterThan(3); expect(swings(0.05, 'L').side).toBeLessThan(-3); });
 });
 
+describe('variety', () => {
+  test('balls in play turn into every kind of result, not only catches and home runs', () => {
+    const n: Record<string, number> = {}, m = game(21), rng = createRng(8); let all = 0;
+    for (let i = 0; i < 2500; i++) {
+      m.next[0] = i % 9; m.half = 'bottom'; const s = nextPlay(m); if (!isStrike(s.pitch)) continue; const at = bestSwing(s.pitch) + bell(rng) * 0.04 - 1 / 60;
+      finish(s, (p) => (p.swungAt < 0 && pitchTime(p) >= at ? [{ action: 'swing' }] : [])); const o = s.outcome!; if (o.type !== 'live') continue;
+      const k = o.homer ? 'homer' : o.hit ? ['', 'single', 'double', 'triple', 'triple'][o.hit]! : o.outs[0]?.how === 'fly' ? 'caught' : 'other'; n[k] = (n[k] ?? 0) + 1; all++;
+    }
+    const share = (k: string) => (n[k] ?? 0) / all;
+    expect(share('homer')).toBeGreaterThan(0.03); expect(share('homer')).toBeLessThan(0.11); expect(share('caught')).toBeGreaterThan(0.12); expect(share('caught')).toBeLessThan(0.33);
+    expect(share('single')).toBeGreaterThan(0.2); expect(share('double')).toBeGreaterThan(0.08); expect(share('double')).toBeLessThan(share('single')); expect(share('other')).toBeGreaterThan(0.15);
+  });
+  test('the words match how the ball left the bat', () => { expect(struckAs(struck(GROUNDER))).toBeNull(); expect([GROUNDER, LINER, DEEP, POPUP].map((v) => struckAs(finish(struck(v))))).toEqual(['ground', 'line', 'fly', 'pop']); });
+});
+
 describe('the ball in play', () => {
   test('a grounder to short is a force out at first', () => { const o = live(finish(struck(GROUNDER))); expect(o.outs).toMatchObject([{ slot: 0, how: 'force', base: 1 }]); expect(o.hit).toBe(0); });
-  test('a runner on first is forced, for two outs', () => { const o = live(finish(struck(GROUNDER, [1]))); expect(o.outs.map((x) => x.how)).toEqual(['force', 'force']); expect(o.outs[0]).toMatchObject({ slot: 1, base: 2 }); expect(o.bases).toEqual([null, null, null]); });
+  test('a sharp grounder with a runner on first is a double play', () => { const o = live(finish(struck(SHARP, [1]))); expect(o.outs.map((x) => x.how)).toEqual(['force', 'force']); expect(o.outs[0]).toMatchObject({ slot: 1, base: 2 }); expect(o.bases).toEqual([null, null, null]); });
   test('no run counts when the third out is a force', () => { const s = finish(struck(GROUNDER, [1, 3], 2)), o = live(s); expect(o.outs).toHaveLength(1); expect(o.runs).toEqual([]); });
   test('a line drive over the infield is a hit', () => { const o = live(finish(struck(LINER))); expect(o.hit).toBeGreaterThan(0); expect(o.outs).toEqual([]); });
   test('a deep fly is caught, and the runner on third tags up and scores', () => { const s = finish(struck(DEEP, [3])), o = live(s); expect(o.outs).toMatchObject([{ slot: 0, how: 'fly' }]); expect(o.runs).toEqual([3]); });

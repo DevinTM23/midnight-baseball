@@ -19,17 +19,17 @@ export const TUNE = {
   /** Harder to touch a pitch outside the zone, or one that moves a lot. */
   chase: 0.6, movementPer: 0.002,
   /** This early or late sends the ball right at a foul line. */
-  foulAt: 0.078,
-  spray: 0.27,
-  exitBase: 12, exitPower: 33.4, exitPer: 1.05, exitSpread: 2.2,
+  foulAt: 0.074,
+  spray: 0.38,
+  exitBase: 12, exitPower: 33.4, exitPer: 1.05, exitSpread: 3.5,
   /** How steeply the ball leaves: average, spread when struck well, and extra spread when not. */
-  slope: 0.35, slopeSpread: 0.19, slopeWild: 0.6,
+  slope: 0.2, slopeSpread: 0.23, slopeWild: 0.6,
 
   // The ball
   drag: 0.0047, bounce: 0.42, bounceKeep: 0.86, roll: 3.4,
 
   // Fielders
-  run: 5.3, runPer: 0.14, react: 0.36, reachOut: 0.8, reachUp: 2.6,
+  run: 4.9, runPer: 0.14, react: 0.46, reachOut: 0.8, reachUp: 2.6,
   /** Getting the ball out of the glove. */
   transfer: 0.62, arm: 25.5, armPer: 0.9,
   /** Longer throws need somebody in between. */
@@ -39,7 +39,7 @@ export const TUNE = {
   // Runners
   legs: 6.55, legsPer: 0.14, batterStart: 0.3,
   /** Runners take an extra base when they expect to beat the ball by this much. */
-  margin: 0.6,
+  margin: 0.75,
   /** They take more of a chance when it means a run. */
   marginHome: 0.2,
   hardStop: 22,

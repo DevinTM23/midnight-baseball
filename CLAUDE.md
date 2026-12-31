@@ -5,7 +5,7 @@ Browser baseball game in TypeScript with Vite. Sister to `~/games/midnight-hoops
 ## Commands
 - `npm run dev`: the game at http://127.0.0.1:5202
 - `npm run typecheck`, `npm test`, `npm run e2e` (Playwright, uses installed Chrome). Run all three before a pull request.
-- `node tools/balance.mjs` plays computer games and prints averages; `node tools/timing.mjs` shows what early and late swings lead to. Run both after changing `tuning.ts`.
+- `node tools/balance.mjs` plays computer games and prints averages; `node tools/timing.mjs` shows what early and late swings lead to. `node tools/variety.mjs` shows what balls in play turn into for a person, and can try numbers: `node tools/variety.mjs 60 slope=0.25`. Run all three after changing `tuning.ts`.
 
 ## Layout
 - `packages/sim/src`: the rules, with no browser code. Everything random goes through `rng.ts`, so the same seed gives the same result. No built-in trig. Numbers that shape the feel are in `tuning.ts`.
@@ -17,6 +17,7 @@ Browser baseball game in TypeScript with Vite. Sister to `~/games/midnight-hoops
 - Once the ball is hit, the arrows are bases, at the owner's request: right 1st, up 2nd, left 3rd, down home. Pressing one sends the nearest runner there, or stops one there. Throwing in the field must use the same layout.
 - The ring closes on the ball, not on where the pitch will end, so telling balls from strikes stays up to the player.
 - The player is at home and bats last. Three innings by default. Extra innings start with a runner on second.
+- Balls in play must be varied, at the owner's request: grounders, liners and flies, with homers near 5 to 8% and catches under a third.
 - Good timing must clearly beat bad timing, and swinging at everything must do badly.
 - Real MLB teams come next: names and colors as text only, no logos. Keep the repo private.
 

@@ -7,7 +7,7 @@ const begin = async (page: Page) => { await page.getByRole('button', { name: 'Pl
 /** Has the computer bat until something is true. */
 const playOn = (page: Page, where: string) => page.evaluate((test) => { const g = (window as any).ball.game, done = new Function('g', `return ${test}`); g.auto = true; for (let i = 0; i < 200000 && !done(g); i++) { if (g.mode === 'break') g.advance(); g.frame(1 / 60); } g.auto = false; return !!done(g); }, where);
 /** Puts a line drive in play with a runner on first, by the real rules. */
-const lineDrive = (page: Page) => page.evaluate(() => { const g = (window as any).ball.game; g.match.bases = [5, null, null]; g.mode = 'live'; const s = g.play; s.runners = [{ slot: 5, from: 1, s: 1, goal: 1, speed: 7, out: false, scored: false, back: false, wait: 0, wish: 0, held: false }]; s.swing = { off: 0, timing: 'perfect', quality: 1, contact: { vx: 0, vy: 36, vz: 7 } }; s.swungAt = 1; while (s.phase !== 'live' || s.since < 0.5) g.frame(1 / 60); });
+const lineDrive = (page: Page) => page.evaluate(() => { const g = (window as any).ball.game; g.match.bases = [5, null, null]; g.mode = 'live'; const s = g.play; s.runners = [{ slot: 5, from: 1, s: 1, goal: 1, speed: 7, out: false, scored: false, back: false, wait: 0, wish: 0, held: false }]; s.swing = { off: 0, timing: 'perfect', quality: 1, contact: { vx: 0, vy: 36, vz: 7 } }; s.swungAt = 1; s.pitch.z = 0.8; while (s.phase !== 'live' || s.since < 0.5) g.frame(1 / 60); });
 /** The rules took an order for the runner who was on first. (They may also run on unasked, so the base alone proves nothing.) */
 const ordered = (page: Page) => page.waitForFunction(() => (window as any).ball.game.play.events.some((e: any) => e.kind === 'send' && e.id === 5), undefined, { timeout: 4000 });
 

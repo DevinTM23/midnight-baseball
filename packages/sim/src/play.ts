@@ -52,6 +52,12 @@ export const outsNow = (s: PlayState) => s.outsBefore + s.outs.length;
 const over = (s: PlayState) => outsNow(s) >= 3;
 /** Seconds into the pitch, once thrown. */
 export const pitchTime = (s: PlayState) => s.tick * TICK - TUNE.windup;
+/** How the ball came off the bat, for words on screen. Null when it was not hit. */
+export function struckAs(s: PlayState): 'ground' | 'line' | 'fly' | 'pop' | null {
+  if (!s.path || !s.swing?.contact) return null;
+  const { vx, vy, vz } = s.swing.contact, rise = vz / Math.sqrt(vx * vx + vy * vy);
+  return rise < 0.13 ? 'ground' : rise < 0.4 ? 'line' : rise < 1.1 ? 'fly' : 'pop';
+}
 /** The best moment to press, in the same seconds. */
 export const bestSwing = (p: Pitch) => p.time - TUNE.swingLead;
 /** Still in the air, untouched. */

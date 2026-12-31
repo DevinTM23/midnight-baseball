@@ -1,5 +1,5 @@
 import './style.css';
-import { AWAY_NINE, HOME_NINE, isStrike, type Report } from '@midnight-baseball/sim';
+import { AWAY_NINE, HOME_NINE, isStrike, struckAs, type Report } from '@midnight-baseball/sim';
 import { byId as $, h } from './dom.ts';
 import type { Kit } from './figure.ts';
 import { Game } from './game.ts';
@@ -27,7 +27,8 @@ const RESULT: Record<Report['result'], string> = { ball: 'Ball', called: 'Strike
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 function said(r: Report): string {
   const s = game.play, o = r.outcome; let words = RESULT[r.result];
-  if (r.result === 'out' && o.type === 'live') { const x = o.outs[0]; words = !x ? 'Out' : x.how === 'fly' ? 'Caught' : x.how === 'infield fly' ? 'Infield fly. Out' : x.how === 'tag' ? 'Tagged out' : x.base === 1 ? 'Out at first' : 'Out'; }
+  if (r.result === 'out' && o.type === 'live') { const x = o.outs[0]; words = !x ? 'Out' : x.how === 'fly' ? { ground: 'Caught', line: 'Lined out', fly: 'Fly out', pop: 'Popped out' }[struckAs(s) ?? 'fly'] : x.how === 'infield fly' ? 'Infield fly. Out' : x.how === 'tag' ? 'Tagged out' : x.base === 1 ? (struckAs(s) === 'ground' ? 'Ground out' : 'Out at first') : 'Out'; }
+  if (r.result === 'single') words = { ground: 'Through the infield! Single!', line: 'Line drive single!', fly: 'It drops in! Single!', pop: 'It drops in! Single!' }[struckAs(s) ?? 'line'];
   if (r.result === 'foul' || r.result === 'swinging' || r.result === 'strikeout') { if (s.swing) words += s.swing.timing === 'perfect' ? (o.type === 'swinging' ? '. It moved away' : '') : `. Too ${s.swing.timing}`; else if (r.result === 'strikeout') words += ' looking'; }
   if (r.runs && r.result !== 'homer') words += ` ${plural(r.runs, 'run')} in`; if (r.result === 'homer' && r.runs > 1) words = r.runs === 4 ? 'GRAND SLAM!' : `HOME RUN! ${r.runs} runs`;
   return words;
