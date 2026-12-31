@@ -1,6 +1,7 @@
 import { clamp } from './field.ts';
 import { isStrike, makePitch, PITCHES, ZONE, type Arm, type Pitch } from './pitch.ts';
 import { bestSwing, pitchTime, type PlayInput, type PlayState } from './play.ts';
+import { TUNE } from './tuning.ts';
 import { bell, createRng, nextFloat, range, type Rng } from './rng.ts';
 
 /** The computer pitcher: tries for a strike more often when behind, and misses by more with poor control. */
@@ -17,7 +18,9 @@ export function botInputs(bot: Bot, s: PlayState, balls: number, strikes: number
   if (!bot.ready) {
     bot.ready = true; const { pitch: p, hitter: h } = s;
     const edge = Math.max(Math.abs(p.x) - ZONE.half, ZONE.low - p.z, p.z - ZONE.high), eager = strikes === 2 ? 0.14 : balls === 3 ? -0.2 : 0;
-    const chance = isStrike(p) ? clamp(0.7 + eager, 0, 0.95) : clamp(0.42 - edge * 1.6 + eager - h.contact * 0.012, 0.03, 0.6), go = nextFloat(bot.rng) < chance, off = bell(bot.rng) * (0.098 - h.contact * 0.0022 + s.arm.movement * 0.0012) / bot.skill;
+    const chance = isStrike(p) ? clamp(0.7 + eager, 0, 0.95) : clamp(0.42 - edge * 1.6 + eager - h.contact * 0.012, 0.03, 0.6), go = nextFloat(bot.rng) < chance;
+    // Pitches on the edges are harder to time, and the same pitch again is easier
+    const edgy = clamp(1 + edge / 0.16, 0, 1), hard = s.help < 0 ? 1 : (0.94 + TUNE.corner * edgy) * (1 - TUNE.seen * Math.min(3, s.seen)), off = (bell(bot.rng) * (0.098 - h.contact * 0.0022 + s.arm.movement * 0.0012) * hard) / bot.skill;
     // Off-speed pitches fool people into swinging early
     bot.at = go ? bestSwing(p) + off + (p.kind === 'fastball' ? 0.006 : -0.01) : null;
   }

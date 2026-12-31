@@ -43,6 +43,19 @@ export const TUNE = {
   /** They take more of a chance when it means a run. */
   marginHome: 0.2,
   hardStop: 22,
+
+  // The player in the field
+  /** A dive gets to a ball this far away, and holds on to it this often. */
+  diveReach: 2.7, diveHold: 0.85, diveUp: 1.9,
+  /** Seconds on the ground after a miss, and after a catch. */
+  diveMiss: 1, diveGet: 0.35,
+
+  // The player pitching. How far a pitch strays: at best, and extra when the ring is wide open
+  strayBest: 0.035, strayRing: 0.27,
+  /** Pitches a tired arm can throw: a base, and more for each point of stamina. After that each one strays a little more. */
+  tiredFrom: 18, tiredPer: 4, tired: 0.004,
+  /** Hitters time a pitch better each time in a row they see the same kind, and worse in the corners. */
+  seen: 0.13, corner: 0.45,
   /** Presses this soon after contact are a second go at swinging, not an order to a runner. */
   orderAfter: 0.3,
 } as const;

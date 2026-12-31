@@ -19,11 +19,14 @@
   </header>
   <div id="hint" role="status"></div>
   <div id="who" hidden></div>
+  <div id="mound" role="group" aria-label="Choose a pitch" hidden><div id="kinds"></div><button id="throw" type="button">Throw</button></div>
   <div id="runs" role="group" aria-label="Send a runner" hidden><button id="to-second" type="button">2nd</button><button id="to-third" type="button">3rd</button><button id="to-first" type="button">1st</button><button id="to-home" type="button">Home</button></div>
-  <section id="banner" hidden><h1 id="title"></h1><p id="detail"></p><div id="sheet"></div><dl id="controls" class="keys"></dl><div id="choices"><button id="next" type="button"></button><button id="quit" class="quiet" type="button">Main menu</button></div></section>
+  <section id="banner" hidden><h1 id="title"></h1><p id="detail"></p><div id="sheet"></div><dl id="controls" class="keys"></dl><div id="choices"><button id="next" type="button"></button><button id="skip" class="quiet" type="button">Skip to batting</button><button id="quit" class="quiet" type="button">Main menu</button></div></section>
   <main id="menu"><div id="menu-box"><h1>Midnight<br>Baseball</h1><nav><button id="play" type="button">Play a game</button><button id="how" class="quiet" type="button">How to play</button><button id="menu-settings" class="quiet" type="button">Settings</button></nav><p id="credit"></p></div></main>
+  <section id="teams" hidden aria-labelledby="teams-title"><div id="teams-box"><h1 id="teams-title">Pick your team</h1><div id="team-list"></div><div id="team-foot"><label for="versus">Play against</label><select id="versus"></select><div class="buttons"><button id="teams-back" class="quiet" type="button">Back</button><button id="teams-play" type="button"></button></div></div></div></section>
   <dialog id="settings" aria-labelledby="settings-title">
     <h2 id="settings-title">Settings</h2>
+    <div class="row"><span class="label" id="level-label">Difficulty</span><div id="levels" role="group" aria-labelledby="level-label"><button type="button" class="quiet" data-level="easy">Easy</button><button type="button" class="quiet" data-level="normal">Normal</button><button type="button" class="quiet" data-level="hard">Hard</button></div><p>Starts with your next game.</p></div>
     <div class="row"><label for="set-sound">Sound</label><output id="out-sound" for="set-sound"></output><input id="set-sound" type="range"></div>
     <div class="row"><label for="set-pace">Pitch speed</label><output id="out-pace" for="set-pace"></output><input id="set-pace" type="range" aria-describedby="help-pace"><p id="help-pace">Lower gives you more time to read each pitch.</p></div>
     <div class="row"><label for="set-innings">Length of a game</label><output id="out-innings" for="set-innings"></output><input id="set-innings" type="range" aria-describedby="help-innings"><p id="help-innings">Starts with your next game.</p></div>

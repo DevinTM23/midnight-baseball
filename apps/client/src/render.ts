@@ -10,6 +10,8 @@ const FX = 7.5, FY = 5.6, FZ = 6, LEFT = 116, TOP = 146, BELOW = 24;
 const BACK = 6.5, HIGH = 2.1;
 const TONES: readonly Tone[] = [{ skin: '#e8b88f', hair: '#4a2f1c' }, { skin: '#a86f45', hair: '#1c1420' }, { skin: '#cf9565', hair: '#2b1d18' }, { skin: '#7a4a2c', hair: '#15101a' }, { skin: '#f0c8a2', hair: '#8a5a2a' }];
 const toneOf = (n: number) => TONES[(n * 7 + 3) % TONES.length]!;
+/** Where you are aiming, and how open the ring is. */
+export interface Aim { x: number; z: number; ring: number; color: string }
 /** The ball stays on screen in the close view this long after it is hit. */
 const LINGER = 0.13;
 
@@ -32,6 +34,8 @@ export class Renderer {
   }
   // ---- Behind the plate
   private see(x: number, y: number, z: number) { const d = y + BACK, k = this.f / d; return { x: this.cx + x * k, y: this.horizon + (HIGH - z) * k, k }; }
+  /** The spot over the plate under a place on the screen. */
+  plateAt(px: number, py: number) { const s = this.dpr / this.zoom, k = this.f / BACK; return { x: (px * s - this.cx) / k, z: HIGH - (py * s - this.horizon) / k }; }
   private paintClose() {
     const { w, h } = this, c = this.close; c.width = w; c.height = h; this.f = 1.5 * Math.min(h, w * 0.95); this.cx = Math.round(w / 2); this.horizon = Math.round(h * 0.6 - this.f * 0.2);
     paintGround(c, (px, py) => { const down = py - this.horizon; if (down < 1) return null; const d = (HIGH * this.f) / down, y = d - BACK; return { x: ((px - this.cx) * d) / this.f, y, thin: Math.max(0.06, (0.7 * d) / this.f) }; });
@@ -43,7 +47,7 @@ export class Renderer {
     for (let px = 0; px < w; px++) { g.fillStyle = '#ffd23f'; g.fillRect(px, top[px]!, 1, 1); g.fillStyle = '#163a4a'; g.fillRect(px, top[px]! + 1, 1, Math.max(3, foot[px]! - top[px]!)); }
     for (const q of [0.12, 0.36, 0.64, 0.88]) { const x = Math.round(w * q), y = low - rise - 26; g.fillStyle = '#3a3f66'; g.fillRect(x - 1, y, 2, 30); g.fillStyle = '#20244a'; g.fillRect(x - 13, y - 9, 26, 11); for (let i = 0; i < 10; i++) { g.fillStyle = '#fff8d8'; g.fillRect(x - 11 + (i % 5) * 5, y - 7 + (i > 4 ? 4 : 0), 3, 3); } }
   }
-  private drawClose(s: PlayState, bat: Kit, field: Kit, now: number) {
+  private drawClose(s: PlayState, bat: Kit, field: Kit, now: number, aim: Aim | null, mine: boolean) {
     const { g } = this, t = pitchTime(s), b = s.ball; g.drawImage(this.close, 0, 0);
     for (const [id, p] of SPOTS.entries()) { if (id < 2) continue; const at = this.see(p.x, p.y, 0), pic = sprite(field, toneOf(id), 'ready', p.x > 0, p.y < 30); g.drawImage(pic, Math.round(at.x - pic.width / 2), Math.round(at.y - pic.height + 2)); }
     for (const r of s.runners) if (r.from) { const p = BASES[r.from]!, at = this.see(p.x * 0.94, p.y * (r.from === 2 ? 0.97 : 1.02), 0), pic = sprite(bat, toneOf(r.slot + 4), 'stand', r.from === 1, r.from !== 2); g.drawImage(pic, Math.round(at.x - pic.width / 2), Math.round(at.y - pic.height + 2)); }
@@ -58,13 +62,17 @@ export class Renderer {
       if (b.state === 'hand') { if (t > -0.3) { const q = Math.max(0, 1 + t / 0.3), at = this.see(-0.42, 17.2, 1.3 + q * 0.55); g.fillStyle = '#fff'; disc(g, at.x, at.y, 1, 1); } return; }
       if (b.state === 'mitt') return;
       const at = this.see(b.x, Math.max(-3, b.y), Math.max(0.04, b.z)), r = Math.max(1.3, 0.055 * at.k); 
-      if (this.showRing && b.state === 'pitch' && s.swungAt < 0) {
+      if (this.showRing && !mine && b.state === 'pitch' && s.swungAt < 0) {
         // Closes on the ball at the best moment to swing, and turns gold when the timing is perfect
         const wait = bestSwing(s.pitch) - t, on = Math.abs(wait) <= TUNE.perfect; if (wait > -TUNE.perfect) { g.fillStyle = on ? '#ffd23f' : 'rgba(255,255,255,.75)'; const rr = r + 2 + Math.max(0, wait) * this.f * 0.11; ring(g, at.x, at.y, rr, rr, on ? 2 : 1); }
       }
       g.fillStyle = '#160f1e'; disc(g, at.x, at.y, r + 1, r + 1); g.fillStyle = '#ffffff'; disc(g, at.x, at.y, r, r); if (r > 3) { g.fillStyle = '#d2372f'; const spin = Math.floor(s.tick / 3) % 4; box(g, at.x + (spin % 2 ? -r / 2 : r / 2), at.y - 1, 1, Math.max(1, r * 0.8)); }
     };
     if (b.y > 0.6) { ball(); stand(); } else { stand(); ball(); }
+    if (aim) {
+      const at = this.see(aim.x, 0, aim.z), r = Math.max(2.5, 0.05 * at.k), open = r + 2 + aim.ring * this.f * 0.075, good = aim.ring < 0.2;
+      g.fillStyle = '#160f1e'; ring(g, at.x, at.y, open + 1, open + 1, good ? 4 : 3); g.fillStyle = good ? '#ffd23f' : '#ffffff'; ring(g, at.x, at.y, open, open, good ? 2 : 1); g.fillStyle = '#160f1e'; disc(g, at.x, at.y, r + 1, r + 1); g.fillStyle = aim.color; disc(g, at.x, at.y, r, r);
+    }
     if (s.phase === 'live' && s.since < LINGER) { const at = this.see(0, 0.4, s.pitch.z); g.fillStyle = '#fff36b'; const k = 4 + s.since * 90; for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]] as const) box(g, at.x + x * k, at.y + y * k, 3, 3); }
   }
   // ---- The whole field
@@ -97,7 +105,7 @@ export class Renderer {
     const put = (x: number, y: number, pic: HTMLCanvasElement) => { g.fillStyle = 'rgba(10,16,30,.35)'; disc(g, X(x), Y(y), 8, 3); g.drawImage(pic, Math.round(X(x) - pic.width / 2), Math.round(Y(y) - pic.height + 3)); };
     for (const f of s.fielders) {
       const holds = b.state === 'held' && b.by === f.id, was = this.last.get(f.id), moved = !!was && Math.hypot(f.x - was.x, f.y - was.y) > 0.01, threw = b.state === 'thrown' && s.events.some((e) => e.kind === 'throw' && e.id === f.id && s.tick - e.tick < 16);
-      const high = f.id === s.chaser && b.state === 'loose' && b.z > 1.6 && Math.hypot(b.x - f.x, b.y - f.y) < 4, pose: Pose = threw ? 'throw' : high ? 'reach' : moved ? step : holds ? 'stand' : 'ready'; this.last.set(f.id, { x: f.x, y: f.y });
+      const high = f.id === s.chaser && b.state === 'loose' && b.z > 1.6 && Math.hypot(b.x - f.x, b.y - f.y) < 4, dove = s.dived === f.id && s.events.some((e) => e.kind === 'dive' && s.tick - e.tick < 40), pose: Pose = dove ? 'slide' : threw ? 'throw' : high ? 'reach' : moved ? step : holds ? 'stand' : 'ready'; this.last.set(f.id, { x: f.x, y: f.y });
       people.push({ y: f.y, draw: () => { if (f.id === s.chaser && b.state === 'loose') { g.fillStyle = '#ffd23f'; ring(g, X(f.x), Y(f.y), 10, 4, 1); } put(f.x, f.y, sprite(field, toneOf(f.id === 0 ? 9 : f.id), pose, f.face < 0)); } });
     }
     for (const r of s.runners) if (!r.out && !(r.s >= 4)) { const p = place(r), going = r.s !== r.goal && r.wait <= 0, part = r.s - Math.floor(r.s), slide = going && r.goal === Math.floor(r.s) + 1 && part > 0.93 && r.s > 1, left = r.s < 1 ? false : r.s < 3; people.push({ y: p.y - 0.1, draw: () => put(p.x, p.y, sprite(bat, toneOf(r.slot + 4), slide ? 'slide' : going ? step : 'stand', left !== (r.goal < r.s))) }); }
@@ -113,9 +121,9 @@ export class Renderer {
   private fireworks(t: number) { if (this.calm) return; const { g, w, h } = this; for (let i = 0; i < 5; i++) { const at = t * 1.1 + i * 0.37, n = Math.imul(Math.floor(at) * 31 + i * 17 + 3, 2654435761) >>> 0, q = at % 1, x = w * (0.1 + ((n % 997) / 997) * 0.8), y = h * (0.2 + (((n >>> 10) % 997) / 997) * 0.35); g.fillStyle = ['#ffd23f', '#ff6b9a', '#7fd0ff', '#b99bff', '#fff'][n % 5]!; for (let k = 0; k < 18; k++) { const a = (k / 18) * 6.283, d = q * 46 * (k % 2 ? 1 : 0.6); if (q < 0.85) box(g, x + Math.cos(a) * d, y + Math.sin(a) * d + q * q * 14, 2, 2); } } }
 
   /** `hud` is how many screen pixels the scoreboard covers. */
-  draw(s: PlayState, bat: Kit, field: Kit, hud: number, now: number) {
+  draw(s: PlayState, bat: Kit, field: Kit, hud: number, now: number, aim: Aim | null = null, mine = false) {
     const { g } = this; g.setTransform(1, 0, 0, 1, 0, 0); g.imageSmoothingEnabled = false;
-    if (s.path && s.since >= LINGER) this.drawField(s, bat, field, (hud * this.dpr) / this.zoom, now); else { this.wide = false; this.last.clear(); this.drawClose(s, bat, field, now); }
+    if (s.path && s.since >= LINGER) this.drawField(s, bat, field, (hud * this.dpr) / this.zoom, now); else { this.wide = false; this.last.clear(); this.drawClose(s, bat, field, now, aim, mine); }
     this.screen.imageSmoothingEnabled = false; this.screen.drawImage(this.sheet, 0, 0, this.w * this.zoom, this.h * this.zoom);
   }
 }

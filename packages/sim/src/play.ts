@@ -8,8 +8,8 @@ import { TICK, TUNE } from './tuning.ts';
 
 export interface Fielder extends Point { id: number; speed: number; glove: number; arm: number; /** Seconds before they can move or throw. */ busy: number; face: number }
 /** `base` names a base for a runner: 1 to 3, and 4 for home. */
-export type PlayInput = { action: 'swing' } | { action: 'base'; base: number };
-export type Kind = 'pitch' | 'swing' | 'miss' | 'crack' | 'mitt' | 'bounce' | 'catch' | 'pick' | 'error' | 'throw' | 'out' | 'run' | 'homer' | 'double' | 'landed' | 'send' | 'stay';
+export type PlayInput = { action: 'swing' } | { action: 'base'; base: number } | { action: 'throw'; base: number } | { action: 'dive' };
+export type Kind = 'pitch' | 'swing' | 'miss' | 'crack' | 'mitt' | 'bounce' | 'catch' | 'pick' | 'error' | 'throw' | 'out' | 'run' | 'homer' | 'double' | 'landed' | 'send' | 'stay' | 'dive';
 export type How = 'fly' | 'force' | 'tag' | 'doubled off' | 'infield fly';
 export interface Out { slot: number; from: number; how: How; base: number; by: number }
 /** What one pitch came to. */
@@ -21,6 +21,10 @@ export interface PlaySetup {
   /** Who is on first, second and third, with their running. */
   on: readonly ({ slot: number; speed: number } | null)[];
   outs: number; fielders: readonly { speed: number; fielding: number; arm: number }[];
+  /** A person is in the field: they make the throws, and get help after this many seconds. */
+  help?: number;
+  /** How many pitches of this kind in a row came just before. */
+  seen?: number;
 }
 export interface PlayState {
   rng: Rng; tick: number; phase: 'windup' | 'pitch' | 'live' | 'done';
@@ -33,6 +37,8 @@ export interface PlayState {
   /** Caught before it touched the ground, dropped, or called an infield fly. */
   caught: boolean; error: boolean; called: boolean; choice: boolean; outs: Out[]; runs: { slot: number; tick: number }[];
   /** Base the batter had reached when a mistake or a play on somebody else happened. */
+  /** Seconds a person has to throw before the computer does it for them. Below zero when the computer fields. */
+  help: number; /** Seconds the ball has been held, ready to throw. */ held: number; /** Base they asked for, or 0. */ want: number; dived: number; seen: number;
   quiet: number; since: number; events: { kind: Kind; tick: number; x: number; y: number; id: number }[]; outcome: Outcome | null;
 }
 
@@ -43,7 +49,7 @@ export function createPlay(o: PlaySetup): PlayState {
     fielders: SPOTS.map((p, id) => ({ id, ...p, speed: TUNE.run + o.fielders[id]!.speed * TUNE.runPer, glove: o.fielders[id]!.fielding, arm: o.fielders[id]!.arm, busy: 0, face: -1 })),
     runners: o.on.flatMap((r, i) => (r ? [newRunner(r.slot, i + 1, r.speed)] : [])),
     path: null, step: 0, chaser: -1, pick: 0, cover: [-1, -1, -1, -1, -1], toss: null, carry: 0,
-    caught: false, error: false, called: false, choice: false, outs: [], runs: [], quiet: 0, since: 0, events: [], outcome: null,
+    caught: false, error: false, called: false, choice: false, outs: [], runs: [], help: o.help ?? -1, held: 0, want: 0, dived: -1, seen: o.seen ?? 0, quiet: 0, since: 0, events: [], outcome: null,
   };
 }
 const say = (s: PlayState, kind: Kind, at: Point = s.ball, id = -1) => s.events.push({ kind, tick: s.tick, x: at.x, y: at.y, id });
@@ -73,8 +79,10 @@ function reach(s: PlayState, f: Fielder): number {
 function assign(s: PlayState) {
   let best = Infinity;
   for (const f of s.fielders) { const n = reach(s, f); if (n < best) { best = n; s.chaser = f.id; } }
-  s.pick = best;
-  const right = s.path!.at[Math.min(best, s.path!.at.length - 1)]!.x > 0, used = new Set([s.chaser]);
+  s.pick = best; coverBases(s, s.path!.at[Math.min(best, s.path!.at.length - 1)]!.x > 0);
+}
+function coverBases(s: PlayState, right: boolean) {
+  const used = new Set([s.chaser]);
   const want: Record<number, number[]> = { 1: [2, 0, 3], 2: right ? [5, 3, 0] : [3, 5, 0], 4: [1, 0, 2], 3: [4, 5, 0, 3] };
   for (const b of [1, 2, 4, 3]) { const f = want[b]!.find((id) => !used.has(id)) ?? -1; s.cover[b] = f; used.add(f); }
 }
@@ -157,7 +165,27 @@ function decide(s: PlayState, f: Fielder) {
   // Nothing on: get it in from the outfield, ahead of the lead runner
   if (f.y > 50) { const lead = byLead(s.runners).find((r) => r.s < 4), b = Math.min(4, lead ? Math.floor(Math.max(lead.goal, lead.s)) + 1 : 2); const to = s.cover[b]! >= 0 && s.cover[b] !== f.id ? b : 2; if (s.cover[to] !== f.id && s.cover[to]! >= 0) throwTo(s, to); }
 }
-function take(s: PlayState, f: Fielder) { Object.assign(s.ball, { state: 'held', by: f.id, x: f.x, y: f.y, z: 1.1 }); f.busy = TUNE.transfer; }
+function take(s: PlayState, f: Fielder) { Object.assign(s.ball, { state: 'held', by: f.id, x: f.x, y: f.y, z: 1.1 }); f.busy = TUNE.transfer; s.held = 0; s.carry = 0; }
+/** Someone has the ball off the bat, caught or picked up. */
+function gather(s: PlayState, f: Fielder) {
+  const air = inAir(s); take(s, f); say(s, air ? 'catch' : 'pick', f, f.id); if (!air) return;
+  s.caught = true; for (const r of s.runners) if (r.from > 0 && r.s > r.from) r.back = true;
+  const me = s.runners.find((r) => r.from === 0)!; if (!me.out) putOut(s, me, 'fly', 0, f.id);
+}
+/** A person throws, or runs it there when they are close or nobody is covering. One order can wait until the ball is ready. */
+function serve(s: PlayState, f: Fielder) {
+  const b = s.want; if (!b) { s.held += TICK; if (s.held > s.help) decide(s, f); return; }
+  s.want = 0; s.held = 0; const c = s.cover[b]!;
+  if (c === f.id || c < 0 || dist(f, BASES[b]!) < 3) s.carry = b; else throwTo(s, b);
+}
+/** One dive per play, by whoever is closest to the ball. */
+function dive(s: PlayState) {
+  if (s.help < 0 || s.phase !== 'live' || s.ball.state !== 'loose' || s.dived >= 0 || s.since < 0.2) return;
+  const b = s.ball, f = s.fielders.filter((x) => x.busy <= 0).sort((x, y) => dist(x, b) - dist(y, b))[0]; if (!f) return;
+  s.dived = f.id; f.face = b.x > f.x ? 1 : -1; say(s, 'dive', f, f.id);
+  if (dist(f, b) > TUNE.diveReach || b.z > TUNE.diveUp || nextFloat(s.rng) > TUNE.diveHold) { f.busy = TUNE.diveMiss; if (f.id === s.chaser) assign(s); return; }
+  f.x = b.x; f.y = b.y; s.chaser = f.id; gather(s, f); f.busy += TUNE.diveGet; coverBases(s, f.x > 0);
+}
 function field(s: PlayState) {
   const { ball: b } = s;
   for (const f of s.fielders) if (f.busy > 0) f.busy -= TICK;
@@ -181,15 +209,14 @@ function field(s: PlayState) {
         s.error = true; say(s, 'error', f, f.id); if (!p.fair) { finish(s, { type: 'foul' }); return; }
         s.path = fly({ x: b.x, y: b.y, z: Math.min(b.z, 1) }, { vx: (nextFloat(s.rng) - 0.5) * 7, vy: 2 + nextFloat(s.rng) * 3, vz: 1 }, true); s.path.land = 0; s.step = 0; f.busy = 0.7; assign(s); return;
       }
-      take(s, f); say(s, air ? 'catch' : 'pick', f, f.id);
-      if (air) { s.caught = true; for (const r of s.runners) if (r.from > 0 && r.s > r.from) { r.back = true; } const me = s.runners.find((r) => r.from === 0)!; if (!me.out) putOut(s, me, 'fly', 0, f.id); }
+      gather(s, f);
     }
   } else if (b.state === 'thrown') {
     const t = s.toss!, to = BASES[t.base]!, c = s.fielders[s.cover[t.base]!]; t.t += TICK; const q = Math.min(1, t.t / t.time);
     b.x = t.from.x + (to.x - t.from.x) * q; b.y = t.from.y + (to.y - t.from.y) * q; b.z = 1.5 + q * (1 - q) * t.time * t.time * 5;
     if (q >= 1 && c && dist(c, to) < 1.1) { s.toss = null; take(s, c); say(s, 'mitt', c, c.id); c.busy = TUNE.transfer * 0.75; judge(s); }
   } else if (b.state === 'held') {
-    const f = s.fielders[b.by]!; if (f.busy <= 0 && !over(s)) { if (!s.carry || s.tick % 6 === 0) decide(s, f); if (s.carry && b.state === 'held') walk(f, BASES[s.carry]!, 0.5); }
+    const f = s.fielders[b.by]!; if (f.busy <= 0 && !over(s)) { if (s.help >= 0) { if (s.want || !s.carry) serve(s, f); } else if (!s.carry || s.tick % 6 === 0) decide(s, f); if (s.carry && b.state === 'held') { walk(f, BASES[s.carry]!, 0.5); if (s.help >= 0 && dist(f, BASES[s.carry]!) < 0.6) s.carry = 0; } }
     if (b.state === 'held') { b.x = f.x; b.y = f.y; b.z = 1.1; }
   }
 }
@@ -237,6 +264,8 @@ export function stepPlay(s: PlayState, inputs: readonly PlayInput[] = []) {
   s.tick++; const t = pitchTime(s);
   for (const i of inputs) {
     if (i.action === 'base') order(s, i.base);
+    else if (i.action === 'throw') { if (s.help >= 0 && s.phase === 'live' && i.base >= 1 && i.base <= 4) s.want = i.base; }
+    else if (i.action === 'dive') dive(s);
     // Pressing during the windup does nothing, so an itchy finger is not punished
     else if (s.phase === 'pitch' && s.swungAt < 0 && t > 0.12) { s.swungAt = s.tick; s.swing = swingAt(s.rng, s.hitter, s.pitch, s.arm.movement, t - bestSwing(s.pitch)); say(s, 'swing', s.ball, s.batter); }
   }
