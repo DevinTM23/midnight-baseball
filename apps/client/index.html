@@ -19,7 +19,8 @@
   </header>
   <div id="hint" role="status"></div>
   <div id="who" hidden></div>
-  <div id="mound" role="group" aria-label="Choose a pitch" hidden><div id="kinds"></div><button id="throw" type="button">Throw</button></div>
+  <div id="mound" role="group" aria-label="Choose a pitch" hidden><div id="kinds"></div><button id="throw" type="button">Throw</button><button id="relief" class="quiet" type="button">Change pitcher</button></div>
+  <button id="steal" type="button" hidden>Steal</button>
   <div id="runs" role="group" aria-label="Send a runner" hidden><button id="to-second" type="button">2nd</button><button id="to-third" type="button">3rd</button><button id="to-first" type="button">1st</button><button id="to-home" type="button">Home</button></div>
   <section id="banner" hidden><h1 id="title"></h1><p id="detail"></p><div id="sheet"></div><dl id="controls" class="keys"></dl><div id="choices"><button id="next" type="button"></button><button id="skip" class="quiet" type="button">Skip to batting</button><button id="quit" class="quiet" type="button">Main menu</button></div></section>
   <main id="menu"><div id="menu-box"><h1>Midnight<br>Baseball</h1><nav><button id="play" type="button">Play a game</button><button id="how" class="quiet" type="button">How to play</button><button id="menu-settings" class="quiet" type="button">Settings</button></nav><p id="credit"></p></div></main>
@@ -33,6 +34,7 @@
     <div class="row check"><label for="set-ring">Show the timing ring</label><input id="set-ring" type="checkbox"></div>
     <div class="actions"><button id="set-reset" class="quiet" type="button">Reset</button><button id="set-done" type="button">Done</button></div>
   </dialog>
+  <dialog id="pen" aria-labelledby="pen-title"><h2 id="pen-title">Change pitcher</h2><p>Once a pitcher comes out, they cannot come back.</p><div id="pen-list"></div><div class="actions"><button id="pen-done" class="quiet" type="button">Keep pitching</button></div></dialog>
   <dialog id="help" aria-labelledby="help-title"><h2 id="help-title">How to play</h2><dl class="keys" id="help-keys"></dl><div class="actions"><button id="help-done" type="button">Done</button></div></dialog>
   <script type="module" src="/src/main.ts"></script>
 </body>

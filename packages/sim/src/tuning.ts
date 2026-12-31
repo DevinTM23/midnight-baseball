@@ -52,10 +52,22 @@ export const TUNE = {
 
   // The player pitching. How far a pitch strays: at best, and extra when the ring is wide open
   strayBest: 0.035, strayRing: 0.27,
-  /** Pitches a tired arm can throw: a base, and more for each point of stamina. After that each one strays a little more. */
-  tiredFrom: 18, tiredPer: 4, tired: 0.004,
+  /** Pitches before an arm tires, in a three-inning game: a base, and more for each point of stamina. Longer games allow more. After that each one strays a little more. */
+  tiredFrom: 8, tiredPer: 4, tired: 0.004,
+  /** What each pitch past the limit takes off speed and control. */
+  tiredSpeed: 0.05, tiredControl: 0.1,
+
+  // Stealing
+  /** The pitcher lifts a leg this long before letting go. Leaving then is best; asking sooner gives a slow start. */
+  legLift: 0.62, slowJump: 0.24, jump: 0.05,
+  /** How far off first and second a runner stands, as part of the way to the next base. */
+  lead: [0, 0.12, 0.19, 0],
+  /** The catcher's throw: getting it away, and how much that varies. */
+  peg: 0.66, pegSpread: 0.26,
   /** Hitters time a pitch better each time in a row they see the same kind, and worse in the corners. */
   seen: 0.13, corner: 0.45,
+  /** And worse for each point of pitching speed over 5. */
+  heat: 0.05,
   /** Presses this soon after contact are a second go at swinging, not an order to a runner. */
   orderAfter: 0.3,
 } as const;

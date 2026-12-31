@@ -4,12 +4,15 @@ import { bell, createRng, nextFloat } from './rng.ts';
 /** `pos` is 0 pitcher, 1 catcher, 2 to 5 infield, 6 to 8 outfield, 9 designated hitter. */
 export interface Player { name: string; number: number; pos: number; bats: 'L' | 'R'; contact: number; power: number; speed: number; fielding: number; arm: number }
 export interface Pitcher extends Arm { name: string; number: number }
-export interface Side { name: string; code: string; lineup: readonly Player[]; pitcher: Pitcher }
+export interface Side { name: string; code: string; lineup: readonly Player[]; pitcher: Pitcher; /** Fresh arms to bring in, each with something they do best. */ bullpen: readonly Pitcher[] }
 
 const p = (name: string, number: number, pos: number, bats: 'L' | 'R', contact: number, power: number, speed: number, fielding: number, arm: number): Player => ({ name, number, pos, bats, contact, power, speed, fielding, arm });
+const spare = (names: readonly string[], from: number): Pitcher[] => RELIEF.map((r, i) => ({ ...r, name: names[i]!, number: from + i }));
+/** A hard thrower, one who hits the spots, and one whose pitches bend. None of them lasts long. */
+const RELIEF = [{ speed: 7.6, control: 4.6, movement: 5, stamina: 2.5 }, { speed: 4.4, control: 7.6, movement: 5, stamina: 3.5 }, { speed: 5.4, control: 5.4, movement: 7.6, stamina: 2.5 }] as const;
 /** Invented players, only until the real teams are built. */
-export const HOME_NINE: Side = { name: 'Midnight', code: 'MID', pitcher: { name: 'Vega', number: 33, speed: 5, control: 5.5, movement: 5, stamina: 6 }, lineup: [p('Reyes', 4, 7, 'L', 6.6, 3.8, 8.6, 7, 6), p('Okada', 11, 5, 'R', 7, 4.2, 7, 7.5, 7), p('Marsh', 27, 8, 'L', 6.4, 7.4, 6, 6, 7), p('Bolt', 44, 9, 'R', 5.2, 8.8, 3, 4, 5), p('Santos', 25, 2, 'L', 5.8, 7.2, 3.4, 6, 5), p('Quinn', 13, 4, 'R', 5.4, 6.2, 5, 6.5, 7), p('Hale', 19, 6, 'R', 5, 5.6, 6.4, 5, 5), p('Pike', 8, 1, 'R', 4.6, 5, 3, 7, 7), p('Dunn', 2, 3, 'L', 5.6, 3.2, 7.2, 7, 5)] };
-export const AWAY_NINE: Side = { name: 'Visitors', code: 'VIS', pitcher: { name: 'Stone', number: 41, speed: 5, control: 5.5, movement: 5, stamina: 6 }, lineup: HOME_NINE.lineup.map((x, i) => ({ ...x, name: ['Cole', 'Ruiz', 'Lang', 'Moss', 'Ortiz', 'Webb', 'Frost', 'Kerr', 'Shaw'][i]!, number: x.number + 5 })) };
+export const HOME_NINE: Side = { name: 'Midnight', code: 'MID', pitcher: { name: 'Vega', number: 33, speed: 5, control: 5.5, movement: 5, stamina: 6 }, bullpen: spare(['Lund', 'Ames', 'Teller'], 50), lineup: [p('Reyes', 4, 7, 'L', 6.6, 3.8, 8.6, 7, 6), p('Okada', 11, 5, 'R', 7, 4.2, 7, 7.5, 7), p('Marsh', 27, 8, 'L', 6.4, 7.4, 6, 6, 7), p('Bolt', 44, 9, 'R', 5.2, 8.8, 3, 4, 5), p('Santos', 25, 2, 'L', 5.8, 7.2, 3.4, 6, 5), p('Quinn', 13, 4, 'R', 5.4, 6.2, 5, 6.5, 7), p('Hale', 19, 6, 'R', 5, 5.6, 6.4, 5, 5), p('Pike', 8, 1, 'R', 4.6, 5, 3, 7, 7), p('Dunn', 2, 3, 'L', 5.6, 3.2, 7.2, 7, 5)] };
+export const AWAY_NINE: Side = { name: 'Visitors', code: 'VIS', pitcher: { name: 'Stone', number: 41, speed: 5, control: 5.5, movement: 5, stamina: 6 }, bullpen: spare(['Rusk', 'Boyd', 'Nash'], 55), lineup: HOME_NINE.lineup.map((x, i) => ({ ...x, name: ['Cole', 'Ruiz', 'Lang', 'Moss', 'Ortiz', 'Webb', 'Frost', 'Kerr', 'Shaw'][i]!, number: x.number + 5 })) };
 
 /** Colors: `shirt` is the main one, `trim` the second. Ratings run from 1 to 10. */
 export interface Team { code: string; name: string; league: 'American' | 'National'; division: 'East' | 'Central' | 'West'; bat: number; arm: number; shirt: string; trim: string }
@@ -56,9 +59,10 @@ export function sideOf(t: Team): Side {
   const id = TEAMS.indexOf(t), rng = createRng(4099 + id * 7919), pool = [...NAMES], pick = () => pool.splice(Math.floor(nextFloat(rng) * pool.length), 1)[0]!, used = new Set<number>();
   const number = () => { let n; do n = 1 + Math.floor(nextFloat(rng) * 59); while (used.has(n)); used.add(n); return n; };
   const near = (v: number, by: number) => Math.round(Math.min(9.5, Math.max(1.5, v + by + bell(rng) * 0.6)) * 10) / 10, hit = (t.bat - 5.5) * 0.65, glove = (t.arm - 5.5) * 0.4;
-  return {
+  const side = {
     name: t.name, code: t.code,
     pitcher: { name: pick(), number: number(), speed: near(5.2, (t.arm - 5.5) * 0.6), control: near(5.5, (t.arm - 5.5) * 0.6), movement: near(5.2, (t.arm - 5.5) * 0.6), stamina: near(6, 0) },
-    lineup: HOME_NINE.lineup.map((x) => ({ ...x, name: pick(), number: number(), bats: nextFloat(rng) < 0.38 ? 'L' : 'R', contact: near(x.contact, hit), power: near(x.power, hit), speed: near(x.speed, 0), fielding: near(x.fielding, glove), arm: near(x.arm, glove) })),
+    lineup: HOME_NINE.lineup.map((x) => ({ ...x, name: pick(), number: number(), bats: nextFloat(rng) < 0.38 ? 'L' : 'R', contact: near(x.contact, hit), power: near(x.power, hit), speed: near(x.speed, 0), fielding: near(x.fielding, glove), arm: near(x.arm, glove) }) as Player),
   };
+  return { ...side, bullpen: RELIEF.map((r) => ({ name: pick(), number: number(), speed: near(r.speed, (t.arm - 5.5) * 0.5), control: near(r.control, (t.arm - 5.5) * 0.5), movement: near(r.movement, (t.arm - 5.5) * 0.5), stamina: near(r.stamina, 0) })) };
 }

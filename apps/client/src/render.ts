@@ -1,4 +1,4 @@
-import { BASES, bestSwing, fenceAt, isFair, pitchTime, place, SPOTS, TICK, TUNE, WALL as TUNE_WALL, ZONE, type PlayState } from '@midnight-baseball/sim';
+import { bestSwing, fenceAt, isFair, pitchTime, place, SPOTS, TICK, TUNE, WALL as TUNE_WALL, ZONE, type PlayState } from '@midnight-baseball/sim';
 import { batter, catcher, pitcher, type Kit, type Tone } from './figure.ts';
 import { crowd, paintGround } from './ground.ts';
 import { box, disc, ring } from './pixels.ts';
@@ -50,7 +50,7 @@ export class Renderer {
   private drawClose(s: PlayState, bat: Kit, field: Kit, now: number, aim: Aim | null, mine: boolean) {
     const { g } = this, t = pitchTime(s), b = s.ball; g.drawImage(this.close, 0, 0);
     for (const [id, p] of SPOTS.entries()) { if (id < 2) continue; const at = this.see(p.x, p.y, 0), pic = sprite(field, toneOf(id), 'ready', p.x > 0, p.y < 30); g.drawImage(pic, Math.round(at.x - pic.width / 2), Math.round(at.y - pic.height + 2)); }
-    for (const r of s.runners) if (r.from) { const p = BASES[r.from]!, at = this.see(p.x * 0.94, p.y * (r.from === 2 ? 0.97 : 1.02), 0), pic = sprite(bat, toneOf(r.slot + 4), 'stand', r.from === 1, r.from !== 2); g.drawImage(pic, Math.round(at.x - pic.width / 2), Math.round(at.y - pic.height + 2)); }
+    for (const r of s.runners) if (r.from) { const going = r.s > r.from && r.s < r.goal, p = place({ ...r, s: r.s === r.from ? r.from + TUNE.lead[r.from]! : r.s }), at = this.see(p.x * 0.94, p.y * (r.from === 2 ? 0.97 : 1.02), 0), pic = sprite(bat, toneOf(r.slot + 4), going ? (Math.floor(s.tick / 7) % 2 ? 'runA' : 'runB') : 'stand', r.from === 1, r.from !== 2); g.drawImage(pic, Math.round(at.x - pic.width / 2), Math.round(at.y - pic.height + 2)); }
     const m = this.see(0, 17.2, 0.2); pitcher(g, m.x, m.y, 1.95 * m.k, field, toneOf(9), -t);
     const left = s.hitter.bats === 'R', p = this.see(left ? -1.02 : 1.02, 0.25, 0), c = this.see(0, -1.7, 0), tall = 1.42 * c.k, mz = this.see(Math.max(-0.5, Math.min(0.5, s.pitch.x)), -1.4, Math.max(0.3, Math.min(1.1, s.pitch.z))), track = Math.max(0, Math.min(1, t / s.pitch.time - 0.45) / 0.55);
     g.globalAlpha = 0.9; catcher(g, c.x, c.y + this.f * 0.035, tall, field, toneOf(1), { x: 0.02 + ((mz.x - c.x) / tall) * track, y: 0.36 + ((c.y - mz.y) / tall - 0.36) * track }); g.globalAlpha = 1;
@@ -109,6 +109,8 @@ export class Renderer {
       people.push({ y: f.y, draw: () => { if (f.id === s.chaser && b.state === 'loose') { g.fillStyle = '#ffd23f'; ring(g, X(f.x), Y(f.y), 10, 4, 1); } put(f.x, f.y, sprite(field, toneOf(f.id === 0 ? 9 : f.id), pose, f.face < 0)); } });
     }
     for (const r of s.runners) if (!r.out && !(r.s >= 4)) { const p = place(r), going = r.s !== r.goal && r.wait <= 0, part = r.s - Math.floor(r.s), slide = going && r.goal === Math.floor(r.s) + 1 && part > 0.93 && r.s > 1, left = r.s < 1 ? false : r.s < 3; people.push({ y: p.y - 0.1, draw: () => put(p.x, p.y, sprite(bat, toneOf(r.slot + 4), slide ? 'slide' : going ? step : 'stand', left !== (r.goal < r.s))) }); }
+    // During a steal the batter stays at the plate
+    if (s.pitched) { const x = s.hitter.bats === 'R' ? -1.5 : 1.5; people.push({ y: 0.3, draw: () => put(x, 0.3, sprite(bat, toneOf(s.batter + 4), 'stand', x > 0)) }); }
     people.sort((a, c) => c.y - a.y).forEach((p) => p.draw());
     // The ball last, with its shadow, so that it is never lost
     if (b.state !== 'held') { g.fillStyle = 'rgba(10,16,30,.5)'; disc(g, X(b.x), Y(b.y), 3, 1.5); }
@@ -123,7 +125,7 @@ export class Renderer {
   /** `hud` is how many screen pixels the scoreboard covers. */
   draw(s: PlayState, bat: Kit, field: Kit, hud: number, now: number, aim: Aim | null = null, mine = false) {
     const { g } = this; g.setTransform(1, 0, 0, 1, 0, 0); g.imageSmoothingEnabled = false;
-    if (s.path && s.since >= LINGER) this.drawField(s, bat, field, (hud * this.dpr) / this.zoom, now); else { this.wide = false; this.last.clear(); this.drawClose(s, bat, field, now, aim, mine); }
+    if ((s.path && s.since >= LINGER) || s.pitched) this.drawField(s, bat, field, (hud * this.dpr) / this.zoom, now); else { this.wide = false; this.last.clear(); this.drawClose(s, bat, field, now, aim, mine); }
     this.screen.imageSmoothingEnabled = false; this.screen.drawImage(this.sheet, 0, 0, this.w * this.zoom, this.h * this.zoom);
   }
 }

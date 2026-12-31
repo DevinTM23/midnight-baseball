@@ -2,18 +2,19 @@ import { BASES, dist, POSITIONS, SPOTS, type Point } from './field.ts';
 import { fly, throwTime, type Path, type Spot3 } from './flight.ts';
 import { isStrike, pitchAt, type Arm, type Pitch } from './pitch.ts';
 import { createRng, nextFloat, type Rng } from './rng.ts';
-import { alive, byLead, forced, newRunner, nextBase, place, settled, timeTo, type Runner } from './runners.ts';
+import { alive, byLead, forced, newRunner, nextBase, place, settled, stealers, timeTo, type Runner } from './runners.ts';
 import { swingAt, type Hitter, type Swing } from './swing.ts';
 import { TICK, TUNE } from './tuning.ts';
 
 export interface Fielder extends Point { id: number; speed: number; glove: number; arm: number; /** Seconds before they can move or throw. */ busy: number; face: number }
 /** `base` names a base for a runner: 1 to 3, and 4 for home. */
-export type PlayInput = { action: 'swing' } | { action: 'base'; base: number } | { action: 'throw'; base: number } | { action: 'dive' };
-export type Kind = 'pitch' | 'swing' | 'miss' | 'crack' | 'mitt' | 'bounce' | 'catch' | 'pick' | 'error' | 'throw' | 'out' | 'run' | 'homer' | 'double' | 'landed' | 'send' | 'stay' | 'dive';
+export type PlayInput = { action: 'swing' } | { action: 'base'; base: number } | { action: 'throw'; base: number } | { action: 'dive' } | { action: 'steal' };
+export type Kind = 'pitch' | 'swing' | 'miss' | 'crack' | 'mitt' | 'bounce' | 'catch' | 'pick' | 'error' | 'throw' | 'out' | 'run' | 'homer' | 'double' | 'landed' | 'send' | 'stay' | 'dive' | 'steal' | 'slow';
 export type How = 'fly' | 'force' | 'tag' | 'doubled off' | 'infield fly';
 export interface Out { slot: number; from: number; how: How; base: number; by: number }
 /** What one pitch came to. */
-export type Outcome = { type: 'ball' | 'called' | 'swinging' | 'foul' } | { type: 'live'; outs: Out[]; /** Who scored, by place in the order. */ runs: number[]; bases: (number | null)[]; /** Bases on a hit, or 0. */ hit: number; batterBase: number; error: boolean; homer: boolean; rule: boolean };
+export interface Steal { outs: Out[]; stolen: number[]; runs: number[]; bases: (number | null)[] }
+export type Outcome = { type: 'ball' | 'called' | 'swinging' | 'foul'; steal?: Steal } | { type: 'live'; outs: Out[]; /** Who scored, by place in the order. */ runs: number[]; bases: (number | null)[]; /** Bases on a hit, or 0. */ hit: number; batterBase: number; error: boolean; homer: boolean; rule: boolean };
 export type Ball = Spot3 & { state: 'hand' | 'pitch' | 'mitt' | 'loose' | 'held' | 'thrown'; by: number };
 interface Throw { from: Point; base: number; t: number; time: number }
 export interface PlaySetup {
@@ -25,6 +26,7 @@ export interface PlaySetup {
   help?: number;
   /** How many pitches of this kind in a row came just before. */
   seen?: number;
+  balls?: number; strikes?: number;
 }
 export interface PlayState {
   rng: Rng; tick: number; phase: 'windup' | 'pitch' | 'live' | 'done';
@@ -39,6 +41,7 @@ export interface PlayState {
   /** Base the batter had reached when a mistake or a play on somebody else happened. */
   /** Seconds a person has to throw before the computer does it for them. Below zero when the computer fields. */
   help: number; /** Seconds the ball has been held, ready to throw. */ held: number; /** Base they asked for, or 0. */ want: number; dived: number; seen: number;
+  balls: number; strikes: number; /** What the pitch was, while a steal is still being settled. */ pitched: 'ball' | 'called' | 'swinging' | null;
   quiet: number; since: number; events: { kind: Kind; tick: number; x: number; y: number; id: number }[]; outcome: Outcome | null;
 }
 
@@ -49,7 +52,7 @@ export function createPlay(o: PlaySetup): PlayState {
     fielders: SPOTS.map((p, id) => ({ id, ...p, speed: TUNE.run + o.fielders[id]!.speed * TUNE.runPer, glove: o.fielders[id]!.fielding, arm: o.fielders[id]!.arm, busy: 0, face: -1 })),
     runners: o.on.flatMap((r, i) => (r ? [newRunner(r.slot, i + 1, r.speed)] : [])),
     path: null, step: 0, chaser: -1, pick: 0, cover: [-1, -1, -1, -1, -1], toss: null, carry: 0,
-    caught: false, error: false, called: false, choice: false, outs: [], runs: [], help: o.help ?? -1, held: 0, want: 0, dived: -1, seen: o.seen ?? 0, quiet: 0, since: 0, events: [], outcome: null,
+    caught: false, error: false, called: false, choice: false, outs: [], runs: [], help: o.help ?? -1, held: 0, want: 0, dived: -1, seen: o.seen ?? 0, balls: o.balls ?? 0, strikes: o.strikes ?? 0, pitched: null, quiet: 0, since: 0, events: [], outcome: null,
   };
 }
 const say = (s: PlayState, kind: Kind, at: Point = s.ball, id = -1) => s.events.push({ kind, tick: s.tick, x: at.x, y: at.y, id });
@@ -111,6 +114,7 @@ function think(s: PlayState, r: Runner) {
   if (forced(s.runners, r)) { r.goal = Math.max(r.goal, r.from + 1); if (!Number.isInteger(r.goal)) r.goal = r.from + 1; return; }
   // Told where to go, as soon as the ball is down or caught
   if (r.wish) { const to = r.wish; r.wish = 0; if (to > r.goal && freeAhead(s, r, to)) { r.goal = to; return; } }
+  if (s.pitched) return;
   // Left part way by a ball that has now come down
   if (!Number.isInteger(r.goal)) { const go = Math.floor(r.goal) + 1; r.goal = freeAhead(s, r, go) && timeTo(r, go) + 0.1 < ballTo(s, go) ? go : Math.floor(r.goal); return; }
   if (r.held || r.goal - r.s > 0.18 || r.goal >= 4 || r.goal < r.s) return;
@@ -150,6 +154,8 @@ export function throwTo(s: PlayState, base: number) {
 }
 /** What a sensible fielder does with the ball: the lead runner when there is time, a sure out when there are two. */
 function decide(s: PlayState, f: Fielder) {
+  // The catcher goes after somebody stealing unless it is hopeless
+  if (s.pitched && f.id === 1) { const r = byLead(s.runners).find((x) => x.steal && !settled(x)); if (r && timeTo(r, r.from + 1) > throwTime(f, BASES[r.from + 1]!, f.arm) - 0.5) throwTo(s, r.from + 1); return; }
   let best = 0, top = 0, onFoot = false;
   for (const r of byLead(s.runners)) {
     if (settled(r)) continue;
@@ -189,7 +195,7 @@ function dive(s: PlayState) {
 function field(s: PlayState) {
   const { ball: b } = s;
   for (const f of s.fielders) if (f.busy > 0) f.busy -= TICK;
-  const ready = s.since >= TUNE.react;
+  const ready = s.since >= TUNE.react || !!s.pitched;
   for (const f of s.fielders) {
     if (!ready || (b.state === 'held' && b.by === f.id)) continue;
     if (f.id === s.chaser && b.state === 'loose') { if (f.busy <= 0) walk(f, s.path!.at[Math.min(s.pick, s.path!.at.length - 1)]!, 0.2); continue; }
@@ -238,10 +244,36 @@ function live(s: PlayState, end: 'homer' | 'double' | null = null): Outcome {
   const hit = me.out ? (me.s >= 1 && last?.how !== 'fly' ? 1 : 0) : s.error || s.choice ? 0 : at;
   return { type: 'live', outs: s.outs, runs, bases: third ? [null, null, null] : bases, hit, batterBase: at, error: s.error, homer: end === 'homer', rule: end === 'double' };
 }
+/** Sends somebody as the pitcher gets ready. */
+function steal(s: PlayState, t: number) {
+  if (s.phase === 'live' || t > 0.25 || s.runners.some((r) => r.steal)) return;
+  const early = t < -TUNE.legLift;
+  for (const r of stealers(s.runners)) { r.steal = true; r.goal = r.from + 1; r.wait = early ? TUNE.slowJump - TUNE.legLift - t : TUNE.jump; say(s, early ? 'slow' : 'steal', place(r), r.slot); }
+  s.chaser = 1; coverBases(s, false);
+}
+/** Runners on the move before the ball is hit, and whoever has to cover for them. */
+function dash(s: PlayState, t: number) {
+  for (const r of byLead(s.runners)) {
+    if (!r.steal) continue; if (r.wait > 0) { r.wait -= TICK; continue; }
+    if (r.s === r.from) r.s += TUNE.lead[r.from]!; r.s = Math.min(r.goal, r.s + (r.speed * TICK) / 27.43);
+    if (t > 0) { const f = s.fielders[s.cover[r.goal]!]; if (f) walk(f, BASES[r.goal]!); }
+  }
+}
+/** The pitch was not hit. Anybody stealing still has to be settled, unless the half inning or the walk already did. */
+function letBy(s: PlayState, type: 'ball' | 'called' | 'swinging') {
+  const third = type !== 'ball' && s.strikes === 2, walked = type === 'ball' && s.balls === 3;
+  if (walked || (third && s.outsBefore === 2) || !s.runners.some((r) => r.steal)) { finish(s, { type }); return; }
+  s.pitched = type; if (third) s.outsBefore++;
+  s.phase = 'live'; s.since = 0; const f = s.fielders[1]!; take(s, f); f.busy = TUNE.peg + (nextFloat(s.rng) - 0.5) * 2 * TUNE.pegSpread; if (s.help >= 0) s.held = Math.max(0, s.help - 0.5);
+}
+function stolen(s: PlayState): Steal {
+  const bases: (number | null)[] = [null, null, null]; for (const r of s.runners) if (alive(r)) bases[Math.max(r.from, Math.floor(r.s + 1e-6)) - 1] = r.slot;
+  return { outs: s.outs, stolen: s.runners.filter((r) => r.steal && !r.out && r.s >= r.from + 1).map((r) => r.slot), runs: s.runs.map((r) => r.slot), bases: over(s) ? [null, null, null] : bases };
+}
 function finish(s: PlayState, o: Outcome) { s.outcome = o; s.phase = 'done'; }
 
 function hit(s: PlayState) {
-  const c = s.swing!.contact!; s.phase = 'live'; s.since = 0; s.path = fly({ x: 0, y: 0.4, z: s.pitch.z }, c); s.step = 0; s.ball.state = 'loose'; Object.assign(s.ball, s.path.at[0]!); say(s, 'crack');
+  const c = s.swing!.contact!; s.phase = 'live'; s.since = 0; s.path = fly({ x: 0, y: 0.4, z: s.pitch.z }, c); s.step = 0; s.want = 0; s.ball.state = 'loose'; Object.assign(s.ball, s.path.at[0]!); say(s, 'crack');
   s.runners.push(newRunner(s.batter, 0, s.hitter.speed)); assign(s);
   const p = s.path.at[Math.min(s.path.land, s.path.at.length - 1)]!, on = (b: number) => s.runners.some((r) => r.from === b);
   // Easy pop-up with a force at third: the batter is out at once, so nobody can be tricked into a double play
@@ -264,11 +296,13 @@ export function stepPlay(s: PlayState, inputs: readonly PlayInput[] = []) {
   s.tick++; const t = pitchTime(s);
   for (const i of inputs) {
     if (i.action === 'base') order(s, i.base);
-    else if (i.action === 'throw') { if (s.help >= 0 && s.phase === 'live' && i.base >= 1 && i.base <= 4) s.want = i.base; }
+    else if (i.action === 'throw') { if (s.help >= 0 && (s.phase === 'live' || s.runners.some((r) => r.steal)) && i.base >= 1 && i.base <= 4) s.want = i.base; }
     else if (i.action === 'dive') dive(s);
+    else if (i.action === 'steal') steal(s, t);
     // Pressing during the windup does nothing, so an itchy finger is not punished
     else if (s.phase === 'pitch' && s.swungAt < 0 && t > 0.12) { s.swungAt = s.tick; s.swing = swingAt(s.rng, s.hitter, s.pitch, s.arm.movement, t - bestSwing(s.pitch)); say(s, 'swing', s.ball, s.batter); }
   }
+  if (s.phase !== 'live') dash(s, t);
   if (s.phase === 'windup') { if (t >= 0) { s.phase = 'pitch'; s.ball.state = 'pitch'; say(s, 'pitch'); } return; }
   if (s.phase === 'pitch') {
     const contact = s.swing?.contact, meet = contact ? Math.max(s.pitch.time, s.swungAt * TICK - TUNE.windup + TUNE.swingLead * 0.6) : s.pitch.time;
@@ -277,14 +311,14 @@ export function stepPlay(s: PlayState, inputs: readonly PlayInput[] = []) {
     // A late swing still counts until the ball is in the mitt
     if (t < s.pitch.time + TUNE.window - TUNE.swingLead + 0.05 || (contact && t < meet)) return;
     s.ball.state = 'mitt'; say(s, 'mitt'); if (s.swing) say(s, 'miss');
-    finish(s, { type: s.swing ? 'swinging' : isStrike(s.pitch) ? 'called' : 'ball' }); return;
+    letBy(s, s.swing ? 'swinging' : isStrike(s.pitch) ? 'called' : 'ball'); return;
   }
   s.since += TICK;
   field(s); if (s.outcome) return;
   if (!over(s)) { run(s); judge(s); }
   const still = over(s) || (s.ball.state === 'held' && !s.carry && s.runners.every((r) => !alive(r) || settled(r)));
   s.quiet = still ? s.quiet + TICK : 0;
-  if (s.quiet > (over(s) ? 0.5 : 0.75) || s.since > TUNE.hardStop) finish(s, live(s));
+  if (s.quiet > (over(s) ? 0.5 : 0.75) || s.since > TUNE.hardStop) finish(s, s.pitched ? { type: s.pitched, steal: stolen(s) } : live(s));
 }
 export const positionOf = (id: number) => POSITIONS[id]!;
 /** The same seed and presses always give the same play. */

@@ -29,7 +29,7 @@ describe('pitching', () => {
   test('harder levels stray more', () => { expect(miss(0.5, 'easy')).toBeLessThan(miss(0.5, 'hard')); });
   test('it cannot be thrown twice, or for the other side', () => { const m = game(3), s = nextPlay(m, undefined, true); throwPitch(m, s, 'curveball', 0.1, 0.7, 0); while (s.phase === 'windup') stepPlay(s); const was = s.pitch; throwPitch(m, s, 'fastball', 0, 0.8, 0); expect(s.pitch).toBe(was); const t = nextPlay(m), other = t.pitch; throwPitch(m, t, 'fastball', 0, 0.8, 0); expect(t.pitch).toBe(other); });
   test('the same pitch again is counted, and a new kind starts over', () => { const m = game(3), next = (k: 'fastball' | 'slider') => { const s = nextPlay(m, undefined, true); throwPitch(m, s, k, 0.9, 1.5, 0); const n = s.seen; s.outcome = { type: 'ball' }; playFinished(m, s); return n; }; expect([next('fastball'), next('fastball'), next('fastball'), next('slider')]).toEqual([0, 1, 2, 0]); });
-  test('arms tire', () => { const m = game(3); expect(tiredness(m)).toBe(0); m.pitches[0] = 90; expect(tiredness(m)).toBeGreaterThan(20); });
+  test('arms tire', () => { const m = game(3); expect(tiredness(m)).toBe(0); m.mound[0].thrown = 90; expect(tiredness(m)).toBeGreaterThan(20); });
 });
 describe('teams', () => {
   test('thirty of them, fifteen in each league, five in each division', () => { expect(TEAMS).toHaveLength(30); expect(new Set(TEAMS.map((t) => t.code)).size).toBe(30); for (const l of ['American', 'National']) for (const d of ['East', 'Central', 'West']) expect(TEAMS.filter((t) => t.league === l && t.division === d)).toHaveLength(5); });

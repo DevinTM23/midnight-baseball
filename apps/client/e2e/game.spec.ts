@@ -50,7 +50,7 @@ test('pitching with the keys: pick, aim and throw', async ({ page, hasTouch }) =
 });
 test('pitching by touch: tap to aim, then Throw', async ({ page, hasTouch }) => {
   test.skip(!hasTouch); await toMound(page); const size = page.viewportSize()!; await page.touchscreen.tap(size.width / 2 + 30, size.height * 0.5); expect(await mode(page)).toBe('aim'); expect(await page.evaluate(() => (window as any).ball.game.aim.x)).toBeGreaterThan(0.02);
-  for (const n of ['Fastball', 'Curve', 'Slider', 'Change']) await expect(page.getByRole('button', { name: n })).toBeInViewport({ ratio: 1 }); await page.getByRole('button', { name: 'Curve' }).tap(); await page.getByRole('button', { name: 'Throw', exact: true }).tap(); expect(await page.evaluate(() => (window as any).ball.game.play.pitch.kind)).toBe('curveball'); expect(await mode(page)).toBe('live');
+  for (const n of ['Fastball', 'Curve', 'Slider', 'Changeup']) await expect(page.getByRole('button', { name: n })).toBeInViewport({ ratio: 1 }); await page.getByRole('button', { name: 'Curve' }).tap(); await page.getByRole('button', { name: 'Throw', exact: true }).tap(); expect(await page.evaluate(() => (window as any).ball.game.play.pitch.kind)).toBe('curveball'); expect(await mode(page)).toBe('live');
 });
 test('fielding: throwing to first gets the batter', async ({ page, hasTouch }) => {
   await toMound(page); await grounder(page); if (hasTouch) await page.getByRole('button', { name: '1st' }).tap(); else await page.keyboard.press('ArrowRight');
@@ -61,4 +61,15 @@ test('their half can be skipped', async ({ page }) => {
 });
 test('difficulty is kept and used by the next game', async ({ page }) => {
   await page.getByRole('button', { name: 'Settings' }).first().click(); await page.getByRole('button', { name: 'Hard' }).click(); await page.getByRole('button', { name: 'Done' }).click(); await page.reload(); await toMound(page); expect(await page.evaluate(() => (window as any).ball.game.match.level)).toBe('hard');
+});
+/** A runner on first, somebody quick, with the pitch about to come. */
+const runnerOn = (page: Page) => page.evaluate(() => { const g = (window as any).ball.game; g.match.bases = [3, null, null]; g.newPitch(); g.mode = 'live'; const r = g.play.runners[0]; r.speed = 9; g.play.pitch = { kind: 'curveball', x: 0.8, z: 1.7, time: 1 }; });
+test('stealing second', async ({ page, hasTouch }) => {
+  await begin(page); await runnerOn(page); if (hasTouch) await page.getByRole('button', { name: 'Steal' }).tap(); else await page.keyboard.press('s');
+  await page.waitForFunction(() => (window as any).ball.game.play.runners[0]?.steal); await page.waitForFunction(() => (window as any).ball.game.match.bases[1] === 3, undefined, { timeout: 9000 }); await expect(page.locator('#hint')).toContainText('Stolen base');
+});
+test('changing pitchers', async ({ page }) => {
+  await toMound(page); await page.getByRole('button', { name: 'Change pitcher' }).click(); await expect(page.getByRole('button', { name: 'Keep pitching' })).toBeInViewport({ ratio: 1 }); const list = page.locator('#pen-list button'); await expect(list).toHaveCount(4); await expect(list.nth(0)).toBeDisabled();
+  await list.nth(2).click(); await expect(page.locator('#hint')).toContainText('New pitcher'); expect(await page.evaluate(() => (window as any).ball.game.match.mound[0].at)).toBe(2); expect(await mode(page)).toBe('aim');
+  await page.getByRole('button', { name: 'Change pitcher' }).click(); await expect(list.nth(0)).toBeDisabled(); await page.getByRole('button', { name: 'Keep pitching' }).click(); expect(await page.evaluate(() => (window as any).ball.game.match.mound[0].at)).toBe(2);
 });

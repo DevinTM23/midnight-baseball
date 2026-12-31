@@ -1,4 +1,4 @@
-import { batSkill, batting, botInputs, botPitch, clamp, createBot, createMatch, nextPlay, PITCHES, playFinished, simulateHalf, stepPlay, throwPitch, TICK, type Level, type Match, type PitchKind, type PlayInput, type PlayState, type Report, type Side } from '@midnight-baseball/sim';
+import { batSkill, batting, changePitcher, botInputs, botPitch, clamp, createBot, createMatch, nextPlay, PITCHES, playFinished, simulateHalf, stepPlay, throwPitch, TICK, type Level, type Match, type PitchKind, type PlayInput, type PlayState, type Report, type Side } from '@midnight-baseball/sim';
 
 /** `aim` waits for you to throw, `result` is a short look at what just happened, `break` is between halves, `over` is the final score. */
 export type Mode = 'ready' | 'aim' | 'live' | 'result' | 'break' | 'over' | 'paused';
@@ -30,6 +30,8 @@ export class Game {
   pause() { if (this.mode === 'live' || this.mode === 'result' || this.mode === 'aim') { this.resume = this.mode; this.mode = 'paused'; } }
   act(input: PlayInput) { if (this.mode === 'live') this.queue.push(input); }
   choose(i: number) { const k = PITCHES[i]; if (k) this.aim.kind = k; }
+  /** Brings somebody in from the bullpen, between pitches. */
+  relieve(at: number) { if (!['aim', 'break', 'ready'].includes(this.mode) || !this.defending || !changePitcher(this.match, 0, at)) return false; this.newPitch(); return true; }
   target(x: number, z: number) { this.aim.x = clamp(x, -AIM.x, AIM.x); this.aim.z = clamp(z, AIM.low, AIM.high); }
   /** Throws the chosen pitch at the target. The more closed the ring, the closer it gets. */
   throw() {
